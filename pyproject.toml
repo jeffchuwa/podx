@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "podx"
+version = "1.0.0"
+description = "Export Apple Podcasts transcripts on macOS, then translate or summarize them with Claude, Gemini or OpenAI."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "jeffchuwa" }]
+requires-python = ">=3.9"
+keywords = ["podcast", "transcript", "apple-podcasts", "macos", "ttml", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+
+# podx deliberately has no runtime dependencies. The three API providers are
+# called over plain HTTPS with urllib, so nothing has to be installed to use them.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/jeffchuwa/podx"
+Repository = "https://github.com/jeffchuwa/podx"
+Issues = "https://github.com/jeffchuwa/podx/issues"
+
+[project.scripts]
+podx = "podx.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+podx = ["web/*.html"]

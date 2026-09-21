@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:podcasts="http://podcasts.apple.com/transcript-ttml-internal"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
+ <head><metadata/></head>
+ <body dur="3661.500">
+  <div begin="0.060" end="1:01:01.500">
+   <p begin="0.060" end="9.250" ttm:agent="SPEAKER_1"><span begin="0.060" end="1.500" podcasts:unit="sentence" xml:lang="en"><span begin="0.060" end="0.140" podcasts:unit="word">Hey</span><span begin="0.140" end="0.380" podcasts:unit="word">there,</span><span begin="0.380" end="1.500" podcasts:unit="word">listeners.</span></span><span begin="1.500" end="9.250" podcasts:unit="sentence" xml:lang="en"><span begin="1.500" end="4.000" podcasts:unit="word">Welcome</span><span begin="4.000" end="9.250" podcasts:unit="word">back.</span></span></p>
+   <p begin="12.750" end="9:59.125" ttm:agent="SPEAKER_2"><span begin="12.750" end="9:59.125" podcasts:unit="sentence" xml:lang="en"><span begin="12.750" end="30.000" podcasts:unit="word">Thanks</span><span begin="30.000" end="2:05.500" podcasts:unit="word">for</span><span begin="2:05.500" end="9:59.125" podcasts:unit="word">having</span><span begin="9:59.125" end="9:59.125" podcasts:unit="word">me.</span></span></p>
+   <p begin="10:00.000" end="1:01:01.500"><span begin="10:00.000" end="1:01:01.500" podcasts:unit="sentence" xml:lang="en"><span begin="10:00.000" end="45:00.000" podcasts:unit="word">No</span><span begin="45:00.000" end="1:01:01.500" podcasts:unit="word">speaker</span><span begin="1:01:01.500" end="1:01:01.500" podcasts:unit="word">here.</span></span></p>
+  </div>
+ </body>
+</tt>

@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""podx entry point.
+
+The package lives in src/podx/ because it shares a name with this script and the two
+cannot sit in the same directory. podx uses only the Python standard library, so any
+Python 3.9 or newer will do, including the one Apple's Command Line Tools installs.
+"""
+
+import sys
+from pathlib import Path
+
+MINIMUM = (3, 9)
+if sys.version_info < MINIMUM:
+    sys.stderr.write(
+        "podx needs Python %d.%d or newer; this is %d.%d. "
+        "Install a newer Python (for example `brew install python3`) and run podx with it.\n"
+        % (MINIMUM[0], MINIMUM[1], sys.version_info[0], sys.version_info[1])
+    )
+    raise SystemExit(1)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from podx.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>podx · Podcast Transcripts</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f7;
+  --card: #ffffff;
+  --fg: #1c1c1e;
+  --muted: #6b6b70;
+  --line: #e2e2e6;
+  --accent: #0a62d0;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff5d6;
+  --warn-line: #e8c96a;
+  --warn-fg: #6b4e00;
+  --ok: #1a7f37;
+  --err: #c62828;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16161a;
+    --card: #1f1f24;
+    --fg: #ececf1;
+    --muted: #9a9aa2;
+    --line: #33333a;
+    --accent: #4c9aff;
+    --accent-fg: #0b1220;
+    --warn-bg: #3b3113;
+    --warn-line: #7a6524;
+    --warn-fg: #f5dd9a;
+    --ok: #4ac26b;
+    --err: #ff6b6b;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 22px 18px 90px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+h1 { font-size: 1.15rem; margin: 0; letter-spacing: .01em; }
+h1 span { color: var(--muted); font-weight: 400; }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px; margin-bottom: 16px;
+}
+.card h2 { font-size: .95rem; margin: 0 0 12px; }
+input[type=text], input[type=password], select, input[type=number] {
+  font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+}
+#input { width: 100%; font-size: 1rem; padding: 12px 13px; }
+.checks { display: flex; flex-wrap: wrap; gap: 16px; margin: 14px 0 4px; }
+.checks label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.checks input { width: 15px; height: 15px; }
+.checks label.locked { cursor: default; color: var(--muted); }
+button {
+  font: inherit; border: 1px solid var(--line); background: var(--card); color: inherit;
+  border-radius: 8px; padding: 7px 13px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; padding: 10px 22px; }
+button.small { padding: 4px 10px; font-size: .85rem; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+details.adv { margin-top: 12px; }
+details.adv summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+.grid label { display: flex; flex-direction: column; gap: 5px; font-size: .85rem; color: var(--muted); }
+.badge {
+  font-size: .78rem; padding: 2px 9px; border-radius: 99px;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.badge.running { border-color: var(--accent); color: var(--accent); }
+.badge.done { border-color: var(--ok); color: var(--ok); }
+.badge.error { border-color: var(--err); color: var(--err); }
+.badge.ready { border-color: var(--ok); color: var(--ok); }
+.notice {
+  background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg);
+  border-radius: 9px; padding: 11px 13px; margin-bottom: 12px; font-size: .9rem;
+}
+pre.log {
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 11px; max-height: 320px; overflow: auto; white-space: pre-wrap;
+  word-break: break-word; margin: 0;
+}
+.out { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.out:first-of-type { border-top: none; }
+.out .name { flex: 1; font-family: var(--mono); font-size: .85rem; word-break: break-all; }
+.kind { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+td { padding: 7px 8px 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+tr:first-child td { border-top: none; }
+td.t { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.hist { padding: 9px 0; border-top: 1px solid var(--line); }
+.hist:first-child { border-top: none; }
+.hist summary { cursor: pointer; display: flex; align-items: center; gap: 9px; }
+.hist summary::-webkit-details-marker { display: none; }
+.hist .t { flex: 1; }
+.err { color: var(--err); }
+.hide { display: none !important; }
+
+/* Provider portals */
+.portal { border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; margin-bottom: 10px; }
+.portal.active { border-color: var(--accent); }
+.portal > .head { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.portal > .head input { width: 16px; height: 16px; }
+.portal > .head .name { flex: 1; font-weight: 600; }
+.portal .body { margin-top: 11px; display: grid; gap: 9px; }
+.portal .body input[type=password], .portal .body input[type=text] { width: 100%; }
+.portal .hint { font-size: .82rem; color: var(--muted); }
+.portal .hint a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>podx <span>· podcast transcripts</span></h1>
+  <div class="row">
+    <button class="small" id="gear" title="Settings">Settings</button>
+    <button class="small" id="quit">Quit</button>
+  </div>
+</header>
+
+<div class="card hide" id="setup">
+  <div class="notice" style="margin:0">
+    <strong>No AI provider set up yet.</strong>
+    Exporting transcripts works right now. To summarize or translate as well, connect
+    one of four providers &mdash; the Claude Code CLI you may already be signed in to,
+    or a Claude, Gemini or OpenAI API key.
+    <div style="margin-top:9px">
+      <button class="small" id="setup-open">Choose a provider</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <input type="text" id="input" autocomplete="off" spellcheck="false"
+         placeholder="Paste an Apple Podcasts episode link, or enter a trackId">
+  <div class="checks">
+    <label class="locked"><input type="checkbox" id="a-export" checked disabled> Export transcript</label>
+    <label><input type="checkbox" id="a-summarize" checked> Summarize</label>
+    <label><input type="checkbox" id="a-translate"> Translate</label>
+  </div>
+  <details class="adv">
+    <summary>Advanced</summary>
+    <div class="grid">
+      <label>Summary style
+        <select id="summary_style">
+          <option value="detailed" selected>detailed</option>
+          <option value="brief">brief</option>
+        </select>
+      </label>
+      <label>Summary language
+        <select id="summary_lang"></select>
+      </label>
+      <label>Summary model
+        <select id="summary_model"></select>
+      </label>
+      <label>Translate into
+        <select id="translate_to"></select>
+      </label>
+      <label>Translation model
+        <select id="translate_model"></select>
+      </label>
+      <label>Wait for transcript (seconds)
+        <input type="number" id="wait" value="300" min="0" max="1800" step="30">
+      </label>
+    </div>
+  </details>
+  <div class="row" style="margin-top:16px">
+    <button class="primary" id="go">Start</button>
+    <span class="muted small" id="hint"></span>
+  </div>
+</div>
+
+<div class="card hide" id="settings-card">
+  <div class="row spread" style="margin-bottom:12px">
+    <h2 style="margin:0">Settings · AI provider</h2>
+    <button class="small" id="settings-close">Close</button>
+  </div>
+  <p class="muted small" style="margin:0 0 12px">
+    Pick where translation and summarization run. Keys are yours: they are stored only on
+    this Mac, in a file readable by your user account alone, and are never sent anywhere
+    except to the provider you choose.
+  </p>
+  <div id="portals"></div>
+  <div class="grid" style="margin-top:4px">
+    <label>Output folder
+      <input type="text" id="output_root" autocomplete="off" spellcheck="false">
+    </label>
+    <label>Summary language
+      <select id="set_summary_lang"></select>
+    </label>
+  </div>
+  <div class="muted small" id="settings-state" style="margin-top:10px"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="primary" id="settings-save">Save</button>
+    <button id="settings-test">Test connection</button>
+    <span class="small" id="settings-msg"></span>
+  </div>
+</div>
+
+<div class="card hide" id="current">
+  <div class="notice hide" id="waiting"></div>
+  <div class="row spread" style="margin-bottom:10px">
+    <div>
+      <div id="cur-title" style="font-weight:600">Job</div>
+      <div class="muted small" id="cur-show"></div>
+    </div>
+    <span class="badge" id="cur-status">Queued</span>
+  </div>
+  <div id="cur-error" class="err small hide" style="margin-bottom:10px"></div>
+  <pre class="log" id="cur-log"></pre>
+  <div id="cur-outputs" style="margin-top:12px"></div>
+</div>
+
+<div class="card hide" id="history-card">
+  <h2>Earlier jobs</h2>
+  <div id="history"></div>
+</div>
+
+<div class="card">
+  <div class="row spread" style="margin-bottom:10px">
+    <h2 style="margin:0">Episodes with a cached transcript</h2>
+    <button class="small" id="reload-lib">Refresh</button>
+  </div>
+  <table id="lib"><tbody></tbody></table>
+  <div class="muted small" id="lib-empty">Loading…</div>
+</div>
+
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const STATUS_TEXT = { queued: "Queued", running: "Running", done: "Done", error: "Error" };
+const KIND_TEXT = { transcript: "transcript", summary: "summary", translation: "translation" };
+const MAX_LOG = 500;
+
+// Language choices offered in the UI. The CLI accepts any code podx knows.
+const LANGUAGES = [
+  ["en", "English"], ["zh", "Simplified Chinese"], ["zh-hant", "Traditional Chinese"],
+  ["ja", "Japanese"], ["ko", "Korean"], ["es", "Spanish"], ["fr", "French"],
+  ["de", "German"], ["pt", "Portuguese"], ["it", "Italian"], ["ru", "Russian"],
+  ["hi", "Hindi"], ["ar", "Arabic"]
+];
+// Portable tiers, mapped to a real model id per provider by the server.
+const TIERS = [
+  ["balanced", "balanced"], ["fast", "fast (cheaper)"], ["powerful", "powerful (slower)"]
+];
+
+let currentId = null;     // the job this card is tracking
+let ownId = null;         // the job this page submitted
+let source = null;
+let pollTimer = null;
+let historyTimer = null;
+let logLines = [];
+let waitingLeft = null;   // seconds remaining, as reported by the server
+let waitingAt = 0;        // local time when that number arrived
+let tickTimer = null;
+let settings = null;      // last /api/settings payload
+let aiReady = null;       // whether any provider can actually run
+
+// ---------- helpers ----------
+// This run's session token, handed to us in the URL that launched the page. Every
+// request carries it, which is what keeps other local programs and other websites
+// from driving podx. The server also set it as a SameSite=Strict cookie, so a plain
+// reload still works.
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+
+// For links the browser follows itself (a new tab, an EventSource), the token has to
+// travel in the query string, because those cannot carry a custom header.
+function withToken(path) {
+  if (!TOKEN) return path;
+  return path + (path.indexOf("?") === -1 ? "?" : "&") + "t=" + encodeURIComponent(TOKEN);
+}
+
+async function api(path, options) {
+  const opts = Object.assign({}, options);
+  opts.headers = Object.assign({}, opts.headers);
+  if (TOKEN) opts.headers["X-Podx-Token"] = TOKEN;
+  const res = await fetch(path, opts);
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error(
+        "This page has lost its session token. Run `podx serve` again to reopen it."
+      );
+    }
+    throw new Error((data && data.error) || ("Request failed (" + res.status + ")"));
+  }
+  return data;
+}
+function setHint(text, isError) {
+  const el = $("hint");
+  el.textContent = text || "";
+  el.className = "small " + (isError ? "err" : "muted");
+}
+function fillSelect(id, pairs, selected) {
+  const el = $(id);
+  el.innerHTML = "";
+  pairs.forEach(([value, label]) => {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    if (value === selected) opt.selected = true;
+    el.appendChild(opt);
+  });
+}
+
+// Summarize and translate need a provider. Until we know there is one, they are
+// switched off, so nobody pastes a link, waits through an export and only then finds
+// out that the AI half was never going to run.
+function applyReadiness(ready) {
+  if (aiReady === ready) return;
+  aiReady = ready;
+  $("setup").classList.toggle("hide", ready);
+  [["a-summarize", true], ["a-translate", false]].forEach(([id, onByDefault]) => {
+    const box = $(id);
+    box.disabled = !ready;
+    box.checked = ready && onByDefault;
+    box.closest("label").classList.toggle("locked", !ready);
+    box.closest("label").title = ready
+      ? ""
+      : "Connect an AI provider in Settings to enable this.";
+  });
+}
+
+async function refreshReadiness() {
+  try {
+    const s = await api("/api/settings");
+    settings = s;
+    applyReadiness(Boolean(s.ready));
+  } catch (e) { /* leave the current state alone */ }
+}
+
+fillSelect("summary_lang", LANGUAGES, "en");
+fillSelect("set_summary_lang", LANGUAGES, "en");
+fillSelect("translate_to", LANGUAGES, "en");
+fillSelect("summary_model", TIERS, "balanced");
+fillSelect("translate_model", TIERS, "balanced");
+
+// ---------- submit ----------
+async function start() {
+  const value = $("input").value.trim();
+  if (!value) { setHint("Paste a link or enter a trackId first.", true); $("input").focus(); return; }
+  const actions = ["export"];
+  if ($("a-summarize").checked) actions.push("summarize");
+  if ($("a-translate").checked) actions.push("translate");
+  $("go").disabled = true;
+  setHint("Submitting…");
+  try {
+    const data = await api("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: value,
+        actions: actions,
+        summary_lang: $("summary_lang").value,
+        summary_style: $("summary_style").value,
+        summary_model: $("summary_model").value,
+        translate_to: $("translate_to").value,
+        translate_model: $("translate_model").value,
+        wait: parseInt($("wait").value, 10) || 0
+      })
+    });
+    setHint("");
+    ownId = data.id;
+    watch(data.id);
+    loadHistory();
+  } catch (err) {
+    setHint(err.message, true);
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+// ---------- track one job ----------
+function watch(id) {
+  currentId = id;
+  logLines = [];
+  if (source) { source.close(); source = null; }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  $("current").classList.remove("hide");
+  $("cur-title").textContent = "Job " + id;
+  $("cur-show").textContent = "";
+  $("cur-error").classList.add("hide");
+  $("cur-outputs").innerHTML = "";
+  $("cur-log").textContent = "";
+  setWaiting(null);
+  setStatus("queued");
+
+  try {
+    source = new EventSource(withToken("/api/jobs/" + id + "/events"));
+    source.onmessage = (ev) => { try { pushLog(JSON.parse(ev.data)); } catch (e) {} };
+    source.addEventListener("status", (ev) => {
+      setStatus(ev.data);
+      refresh();
+      if (ev.data === "done" || ev.data === "error") { source.close(); source = null; }
+    });
+    source.onerror = () => { if (source) { source.close(); source = null; } startPolling(); };
+  } catch (e) {
+    startPolling();
+  }
+  refresh();
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  pollTimer = setInterval(refresh, 2000);
+}
+
+async function refresh() {
+  if (!currentId) return;
+  let job;
+  try { job = await api("/api/jobs/" + currentId); } catch (e) { return; }
+  if (job.episode) {
+    $("cur-title").textContent = job.episode.title || ("Job " + job.id);
+    $("cur-show").textContent = [job.episode.show, job.episode.published].filter(Boolean).join(" · ");
+  }
+  setStatus(job.status);
+  if (!source) { logLines = job.log.slice(-MAX_LOG); renderLog(); }
+  if (job.error) { $("cur-error").textContent = job.error; $("cur-error").classList.remove("hide"); }
+  else { $("cur-error").classList.add("hide"); }
+  renderOutputs($("cur-outputs"), job.outputs);
+  setWaiting(job.status === "running" ? job.waiting_seconds_left : null);
+  if (job.status === "done" || job.status === "error") {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    loadHistory();
+  }
+}
+
+function setStatus(status) {
+  const el = $("cur-status");
+  el.textContent = STATUS_TEXT[status] || status;
+  el.className = "badge " + status;
+}
+
+function pushLog(line) {
+  logLines.push(line);
+  if (logLines.length > MAX_LOG) logLines = logLines.slice(-MAX_LOG);
+  renderLog();
+  // The countdown lines the server pushes also re-sync the local timer.
+  const m = /(\d+) seconds left/.exec(line);
+  if (m) setWaiting(parseInt(m[1], 10));
+  if (/Found the cached transcript/.test(line)) setWaiting(null);
+}
+
+function renderLog() {
+  const el = $("cur-log");
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.textContent = logLines.join("\n");
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+// The server reports the remaining time every 10s; count down locally in between.
+function setWaiting(seconds) {
+  if (seconds === null || seconds === undefined) {
+    waitingLeft = null;
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    $("waiting").classList.add("hide");
+    return;
+  }
+  waitingLeft = Math.max(0, seconds);
+  waitingAt = Date.now();
+  if (!tickTimer) tickTimer = setInterval(renderWaiting, 1000);
+  renderWaiting();
+}
+
+function renderWaiting() {
+  const box = $("waiting");
+  if (waitingLeft === null) { box.classList.add("hide"); return; }
+  const elapsed = Math.floor((Date.now() - waitingAt) / 1000);
+  const left = Math.max(0, waitingLeft - elapsed);
+  box.textContent =
+    "Play this episode in the Podcasts app (you can pause straight away), then click the "
+    + "Transcript icon (the speech bubble) at the right of the play bar. "
+    + left + " seconds left.";
+  box.classList.remove("hide");
+}
+
+// ---------- results ----------
+function renderOutputs(container, outputs) {
+  container.innerHTML = "";
+  if (!outputs || !outputs.length) return;
+  outputs.forEach((o) => {
+    const row = document.createElement("div");
+    row.className = "out";
+    const kind = document.createElement("span");
+    kind.className = "kind";
+    kind.textContent = KIND_TEXT[o.kind] || o.kind;
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = o.name;
+    const view = document.createElement("button");
+    view.className = "small";
+    view.textContent = "View";
+    view.onclick = () =>
+      window.open(withToken("/api/file?path=" + encodeURIComponent(o.path)), "_blank");
+    const reveal = document.createElement("button");
+    reveal.className = "small";
+    reveal.textContent = "Show in Finder";
+    reveal.onclick = async () => {
+      try {
+        await api("/api/reveal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: o.path })
+        });
+      } catch (err) { alert(err.message); }
+    };
+    row.append(kind, name, view, reveal);
+    container.appendChild(row);
+  });
+}
+
+// ---------- history ----------
+function isActive(status) { return status === "queued" || status === "running"; }
+
+// Jobs started in another tab (every double-click of the .app opens one) should
+// still show up in this page's current card.
+function adoptNewest(list) {
+  if (!list.length) return;
+  const own = ownId ? list.find((j) => j.id === ownId) : null;
+  if (own && isActive(own.status)) { if (currentId !== ownId) watch(ownId); return; }
+  const newest = list[0];  // /api/jobs returns newest first
+  if (!currentId) { watch(newest.id); return; }
+  const cur = list.find((j) => j.id === currentId);
+  if (cur && isActive(cur.status)) return;          // do not steal a running job
+  if (newest.id !== currentId && isActive(newest.status)) watch(newest.id);
+}
+
+// Which history rows are expanded, plus a fingerprint of the last render. Without
+// these, the 3-second refresh rebuilds the list and collapses whatever was open.
+const expandedJobs = new Set();
+let historySig = null;
+
+async function loadHistory() {
+  let list;
+  try { list = await api("/api/jobs"); } catch (e) { return; }
+  adoptNewest(list);
+  const box = $("history");
+  const others = list.filter((j) => j.id !== currentId);
+  $("history-card").classList.toggle("hide", others.length === 0);
+
+  // Nothing changed: skip the redraw, so an open row stays open and nothing flickers.
+  const sig = others.map((j) => j.id + ":" + j.status + ":" + ((j.episode && j.episode.title) || j.input)).join("|");
+  if (sig === historySig) return;
+  historySig = sig;
+
+  box.innerHTML = "";
+  others.forEach((j) => {
+    const d = document.createElement("details");
+    d.className = "hist";
+    const s = document.createElement("summary");
+    const badge = document.createElement("span");
+    badge.className = "badge " + j.status;
+    badge.textContent = STATUS_TEXT[j.status] || j.status;
+    const t = document.createElement("span");
+    t.className = "t";
+    t.textContent = (j.episode && j.episode.title) || j.input;
+    s.append(badge, t);
+    d.appendChild(s);
+    const body = document.createElement("div");
+    body.style.marginTop = "8px";
+    d.appendChild(body);
+    d.addEventListener("toggle", async () => {
+      if (d.open) expandedJobs.add(j.id);
+      else expandedJobs.delete(j.id);
+      if (!d.open || body.dataset.loaded) return;
+      body.dataset.loaded = "1";
+      try {
+        const job = await api("/api/jobs/" + j.id);
+        const pre = document.createElement("pre");
+        pre.className = "log";
+        pre.textContent = job.log.join("\n");
+        body.appendChild(pre);
+        const outs = document.createElement("div");
+        outs.style.marginTop = "10px";
+        renderOutputs(outs, job.outputs);
+        body.appendChild(outs);
+      } catch (err) { body.textContent = err.message; }
+    });
+    // If a redraw was unavoidable, reopen what was open. Set this before appending
+    // so the toggle handler reloads the contents.
+    if (expandedJobs.has(j.id)) d.open = true;
+    box.appendChild(d);
+  });
+}
+
+// ---------- cached episodes ----------
+async function loadLibrary() {
+  const tbody = $("lib").querySelector("tbody");
+  const empty = $("lib-empty");
+  empty.textContent = "Loading…";
+  empty.classList.remove("hide");
+  tbody.innerHTML = "";
+  let rows;
+  try { rows = await api("/api/library?cached=1&limit=30"); }
+  catch (err) { empty.textContent = err.message; return; }
+  if (!rows.length) { empty.textContent = "No cached transcripts yet."; return; }
+  empty.classList.add("hide");
+  rows.forEach((r) => {
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td");
+    td1.className = "t";
+    td1.textContent = r.date;
+    const td2 = document.createElement("td");
+    const show = document.createElement("div");
+    show.className = "muted small";
+    show.textContent = r.show;
+    const title = document.createElement("div");
+    title.textContent = r.title;
+    td2.append(show, title);
+    const td3 = document.createElement("td");
+    td3.style.textAlign = "right";
+    const btn = document.createElement("button");
+    btn.className = "small";
+    btn.textContent = "Use this one";
+    btn.onclick = () => {
+      $("input").value = String(r.track_id);
+      $("input").focus();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    td3.appendChild(btn);
+    tr.append(td1, td2, td3);
+    tbody.appendChild(tr);
+  });
+}
+
+// ---------- events ----------
+$("go").onclick = start;
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
+$("reload-lib").onclick = loadLibrary;
+$("quit").onclick = async () => {
+  if (!confirm("Quit the local podx service? This page will stop working.")) return;
+  if (historyTimer) clearInterval(historyTimer);
+  if (pollTimer) clearInterval(pollTimer);
+  if (tickTimer) clearInterval(tickTimer);
+  if (source) source.close();
+  try { await api("/api/quit", { method: "POST" }); } catch (e) {}
+  document.body.innerHTML =
+    '<div class="wrap"><div class="card">podx has stopped. You can close this tab.</div></div>';
+};
+
+// ---------- settings: the four provider portals ----------
+function setSettingsMsg(text, cls) {
+  const el = $("settings-msg");
+  el.textContent = text || "";
+  el.className = "small " + (cls || "muted");
+}
+
+function portalRow(p, activeId) {
+  const box = document.createElement("div");
+  box.className = "portal" + (p.id === activeId ? " active" : "");
+  box.dataset.provider = p.id;
+
+  const head = document.createElement("label");
+  head.className = "head";
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "provider";
+  radio.value = p.id;
+  radio.checked = p.id === activeId;
+  radio.onchange = () => {
+    document.querySelectorAll(".portal").forEach((el) => {
+      el.classList.toggle("active", el.dataset.provider === p.id);
+    });
+  };
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = p.label;
+  const badge = document.createElement("span");
+  badge.className = "badge" + (p.ready ? " ready" : "");
+  badge.textContent = p.ready ? "ready" : (p.needs_key ? "needs a key" : "not found");
+  head.append(radio, name, badge);
+  box.appendChild(head);
+
+  const body = document.createElement("div");
+  body.className = "body";
+
+  if (p.needs_key) {
+    const field = document.createElement("input");
+    field.type = "password";
+    field.autocomplete = "off";
+    field.dataset.keyFor = p.id;
+    field.placeholder = p.has_key ? "Stored: " + p.key_masked + " — type to replace" : "Paste your API key";
+    field.addEventListener("input", () => {
+      if (field.value.trim() && !radio.checked) { radio.checked = true; radio.onchange(); }
+    });
+    body.appendChild(field);
+
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    const bits = [];
+    if (p.key_source) bits.push("Currently using the key from " + p.key_source + ".");
+    else bits.push("No key yet.");
+    if (p.env_vars && p.env_vars.length) bits.push("Or set " + p.env_vars.join(" / ") + " in your environment.");
+    hint.textContent = bits.join(" ") + " ";
+    if (p.key_url) {
+      const a = document.createElement("a");
+      a.href = p.key_url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "Get a key";
+      hint.appendChild(a);
+    }
+    body.appendChild(hint);
+
+    if (p.has_key) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "small";
+      clear.textContent = "Remove stored key";
+      clear.onclick = async () => {
+        if (!confirm("Remove the stored " + p.id + " API key?")) return;
+        await saveSettings({ clear: [p.id] });
+      };
+      row.appendChild(clear);
+      body.appendChild(row);
+    }
+  } else {
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    if (p.cli_path) {
+      hint.textContent =
+        "Signed in through the Claude Code CLI at " + p.cli_path + ". No API key needed.";
+    } else {
+      hint.textContent =
+        "Not installed on this Mac. Install it and sign in, or use one of the API "
+        + "providers below. ";
+      const a = document.createElement("a");
+      a.href = p.install_url || "https://claude.com/claude-code";
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "Install Claude Code";
+      hint.appendChild(a);
+    }
+    body.appendChild(hint);
+  }
+
+  const modelRow = document.createElement("label");
+  modelRow.className = "hint";
+  modelRow.style.display = "grid";
+  modelRow.style.gap = "5px";
+  const modelLabel = document.createElement("span");
+  const suggested = (p.default_models && p.default_models.balanced) || "";
+  modelLabel.textContent = "Model (optional; leave blank for " + (suggested || "the default") + ")";
+  const modelField = document.createElement("input");
+  modelField.type = "text";
+  modelField.autocomplete = "off";
+  modelField.spellcheck = false;
+  modelField.dataset.modelFor = p.id;
+  modelField.value = p.model || "";
+  modelField.placeholder = suggested;
+  modelRow.append(modelLabel, modelField);
+  body.appendChild(modelRow);
+
+  box.appendChild(body);
+  return box;
+}
+
+async function loadSettings() {
+  let s;
+  try { s = await api("/api/settings"); } catch (e) { return; }
+  settings = s;
+  applyReadiness(Boolean(s.ready));
+  const box = $("portals");
+  box.innerHTML = "";
+  s.providers.forEach((p) => box.appendChild(portalRow(p, s.provider)));
+  $("output_root").value = s.output_root || "";
+  // The saved language is the default for every run; Advanced can still override one run.
+  const lang = s.summary_lang || "en";
+  $("set_summary_lang").value = lang;
+  $("summary_lang").value = lang;
+  $("settings-state").textContent = "Config file: " + s.config_path;
+}
+
+function chosenProvider() {
+  const r = document.querySelector('input[name=provider]:checked');
+  return r ? r.value : "claude-cli";
+}
+
+async function saveSettings(extra) {
+  const keys = {};
+  document.querySelectorAll("[data-key-for]").forEach((el) => {
+    if (el.value.trim()) keys[el.dataset.keyFor] = el.value.trim();
+  });
+  const models = {};
+  document.querySelectorAll("[data-model-for]").forEach((el) => {
+    models[el.dataset.modelFor] = el.value.trim();
+  });
+  const body = Object.assign({
+    provider: chosenProvider(),
+    keys: keys,
+    models: models,
+    output_root: $("output_root").value.trim(),
+    summary_lang: $("set_summary_lang").value
+  }, extra || {});
+  setSettingsMsg("Saving…");
+  try {
+    await api("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    setSettingsMsg("Saved.", "muted");
+    loadSettings();   // redraws the portals, clearing the key fields
+    refreshReadiness();
+  } catch (err) { setSettingsMsg(err.message, "err"); }
+}
+
+$("gear").onclick = () => {
+  const card = $("settings-card");
+  card.classList.toggle("hide");
+  if (!card.classList.contains("hide")) loadSettings();
+};
+$("setup-open").onclick = () => {
+  $("settings-card").classList.remove("hide");
+  loadSettings();
+  $("settings-card").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+$("settings-close").onclick = () => $("settings-card").classList.add("hide");
+$("settings-save").onclick = () => saveSettings();
+$("settings-test").onclick = async () => {
+  setSettingsMsg("Testing…");
+  $("settings-test").disabled = true;
+  try {
+    const r = await api("/api/settings/test", { method: "POST" });
+    if (r.ok) setSettingsMsg("Working (" + r.provider + "): " + r.reply, "muted");
+    else setSettingsMsg("Failed: " + r.error, "err");
+  } catch (err) {
+    setSettingsMsg(err.message, "err");
+  } finally {
+    $("settings-test").disabled = false;
+  }
+};
+
+// Pre-fill from the clipboard if it holds an Apple Podcasts link. Silently skipped
+// when the browser denies clipboard access.
+(async () => {
+  $("input").focus();
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && /podcasts\.apple\.com\/.*[?&]i=\d+/.test(text.trim())) {
+      $("input").value = text.trim();
+      setHint("Filled in the Apple Podcasts link from your clipboard.");
+    }
+  } catch (e) { /* no permission, never mind */ }
+})();
+
+refreshReadiness();
+loadHistory();
+loadLibrary();
+// Poll the job list so jobs started in another tab show up here too.
+historyTimer = setInterval(loadHistory, 3000);
+</script>
+</body>
+</html>
