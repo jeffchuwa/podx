@@ -13,27 +13,32 @@ jobs:
   test:
     name: py${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
           # 3.9 is the floor: the Python that ships with Apple's Command Line Tools.
-          # setup-python only publishes 3.9 for x86_64 macOS, hence macos-13 here.
-          - os: macos-13
+          # setup-python only publishes 3.9 for x86_64 macOS, so this one needs an
+          # Intel runner. macos-13 was retired in December 2025; macos-15-intel is
+          # the replacement label, and the last Intel image (it goes in Fall 2027).
+          - os: macos-15-intel
             python: "3.9"
           - os: macos-latest
             python: "3.11"
           - os: macos-latest
             python: "3.13"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
 
       # The suite is hermetic: fixtures and temp directories only. It never reads the
       # real Podcasts library, never touches ~/.config/podx, and never uses the network.
+      # It also must not care which AI provider the machine has configured - a runner
+      # has none, so any test that needs one has to stub llm.ensure_ready().
       - name: Run the test suite
         run: python -m unittest discover tests -v
 
@@ -46,10 +51,11 @@ jobs:
   package:
     name: build and install the wheel
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -65,17 +71,22 @@ jobs:
           /tmp/check/bin/podx --version
           /tmp/check/bin/podx settings --show
 
+      # A heredoc, not `python -c "..."`: YAML folds a multi-line plain scalar into
+      # one line and keeps a leading space, which Python reads as an indented block.
       - name: The web page must ship inside the wheel
-        run: python -c "
-          import glob, zipfile, sys;
-          names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist();
-          sys.exit(0 if 'podx/web/index.html' in names else 'index.html missing from the wheel')"
+        run: |
+          python - <<'PY'
+          import glob, sys, zipfile
+          names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()
+          sys.exit(0 if 'podx/web/index.html' in names else 'index.html missing from the wheel')
+          PY
 
   secrets:
     name: no bundled credentials
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # A tool that asks people for API keys must never ship one of its own.
       - name: Scan for key material

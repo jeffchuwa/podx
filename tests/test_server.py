@@ -218,12 +218,22 @@ class TestJobLifecycle(ServerTestCase):
         self.assertIsNotNone(job["finished_at"])
 
     def test_export_always_added(self):
-        _, _, text = request(
-            self.url("/api/jobs"),
-            method="POST",
-            body={"input": "1000760424370", "actions": ["summarize"]},
-        token=self.token,
-        )
+        from unittest import mock
+
+        from podx import llm
+
+        # This is about the action list, not about the machine. Creating a job that
+        # summarises calls llm.ensure_ready(), which passes or fails depending on
+        # whatever provider the developer happens to have configured - and on CI,
+        # where nothing is configured, it would turn this into a 400.
+        with mock.patch.object(llm, "ensure_ready"):
+            status, _, text = request(
+                self.url("/api/jobs"),
+                method="POST",
+                body={"input": "1000760424370", "actions": ["summarize"]},
+                token=self.token,
+            )
+        self.assertEqual(status, 201)
         job_id = json.loads(text)["id"]
         job, _ = self._wait_for(job_id, "done")
         self.assertIn("export", job["actions"])
