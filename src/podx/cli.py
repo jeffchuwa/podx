@@ -209,15 +209,9 @@ def _print_settings() -> None:
     print("Providers:")
     for name in config.PROVIDERS:
         marker = "*" if name == active else " "
-        if name == config.PROVIDER_CLAUDE_CLI:
-            binary = llm.find_claude_binary()
-            state = f"claude at {binary}" if binary else "not installed"
-        else:
-            source = config.api_key_source(name)
-            key = config.api_key(name)
-            state = (
-                f"key {config.mask(key)} (from {source})" if source else "no key set"
-            )
+        source = config.api_key_source(name)
+        key = config.api_key(name)
+        state = f"key {config.mask(key)} (from {source})" if source else "no key set"
         model = config.model_override(name)
         if model:
             state += f", model pinned to {model}"
@@ -228,9 +222,7 @@ def _print_settings() -> None:
         print("No AI provider is set up yet, so translate and summarize will not run.")
         print("Exporting transcripts works without one.")
         print("")
-        print("To enable them, either install the Claude Code CLI and sign in:")
-        print("    https://claude.com/claude-code")
-        print("or paste an API key for one of:")
+        print("To enable them, paste an API key for one of:")
         for name in config.KEYED_PROVIDERS:
             url = config.KEY_CONSOLE_URLS.get(name, "")
             print(f"    podx settings --provider {name:<9} --api-key -    # {url}")
@@ -257,27 +249,15 @@ def _settings_json() -> dict:
             {
                 "id": name,
                 "label": config.PROVIDER_LABELS[name],
-                "needs_key": name in config.KEYED_PROVIDERS,
+                "needs_key": True,
                 "ready": llm.provider_ready(name),
                 "model": config.model_override(name),
                 "default_model": llm.PROVIDER_TIER_MODELS.get(name, {}).get(llm.DEFAULT_SUMMARIZE_MODEL, ""),
-                "has_key": bool(config.api_key(name)) if name in config.KEYED_PROVIDERS else False,
-                "key_masked": (
-                    config.mask(config.api_key(name))
-                    if name in config.KEYED_PROVIDERS
-                    else ""
-                ),
+                "has_key": bool(config.api_key(name)),
+                "key_masked": config.mask(config.api_key(name)),
                 "key_source": config.api_key_source(name),
                 "key_url": config.KEY_CONSOLE_URLS.get(name, ""),
                 "env_vars": list(config.ENV_KEYS.get(name, ())),
-                "cli_path": (
-                    llm.find_claude_binary() if name == config.PROVIDER_CLAUDE_CLI else None
-                ),
-                "install_url": (
-                    "https://claude.com/claude-code"
-                    if name == config.PROVIDER_CLAUDE_CLI
-                    else ""
-                ),
             }
             for name in config.PROVIDERS
         ],
@@ -365,7 +345,7 @@ def do_settings(args) -> int:
 def do_serve(args) -> int:
     from . import server
 
-    return server.serve(port=args.port, open_page=not args.no_open, log=_eprint)
+    return server.serve(port=args.port, open_page=not args.no_open, log=_eprint, app=args.app)
 
 
 # --------------------------------------------------------------------------
@@ -496,6 +476,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", help="start the local web interface")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     p_serve.add_argument("--no-open", action="store_true", help="do not open a browser")
+    # Used by Podx.app: no browser, a JSON line with the URL on stdout, and exit when
+    # stdin closes. --port 0 picks a free port.
+    p_serve.add_argument("--app", action="store_true", help=argparse.SUPPRESS)
     p_serve.set_defaults(func=do_serve)
 
     # info

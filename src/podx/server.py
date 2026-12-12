@@ -20,8 +20,10 @@ import json
 import queue
 import re
 import secrets
+import signal
 import socket
 import subprocess
+import sys
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -545,36 +547,22 @@ class Handler(BaseHTTPRequestHandler):
         """Describe every provider. API keys are never sent back, only a mask."""
         providers = []
         for name in config.PROVIDERS:
-            entry = {
-                "id": name,
-                "label": config.PROVIDER_LABELS[name],
-                "needs_key": name in config.KEYED_PROVIDERS,
-                "model": config.model_override(name),
-                "default_models": llm.PROVIDER_TIER_MODELS.get(name, {}),
-            }
-            if name in config.KEYED_PROVIDERS:
-                source = config.api_key_source(name)
-                entry.update(
-                    {
-                        "has_key": bool(config.api_key(name)),
-                        "key_masked": config.mask(config.api_key(name)),
-                        "key_source": source,
-                        "key_url": config.KEY_CONSOLE_URLS.get(name, ""),
-                        "env_vars": list(config.ENV_KEYS.get(name, ())),
-                        "ready": bool(config.api_key(name)),
-                    }
-                )
-            else:
-                binary = llm.find_claude_binary()
-                entry.update(
-                    {
-                        "has_key": False,
-                        "cli_path": binary,
-                        "install_url": "https://claude.com/claude-code",
-                        "ready": binary is not None,
-                    }
-                )
-            providers.append(entry)
+            key = config.api_key(name)
+            providers.append(
+                {
+                    "id": name,
+                    "label": config.PROVIDER_LABELS[name],
+                    "needs_key": True,
+                    "model": config.model_override(name),
+                    "default_models": llm.PROVIDER_TIER_MODELS.get(name, {}),
+                    "has_key": bool(key),
+                    "key_masked": config.mask(key),
+                    "key_source": config.api_key_source(name),
+                    "key_url": config.KEY_CONSOLE_URLS.get(name, ""),
+                    "env_vars": list(config.ENV_KEYS.get(name, ())),
+                    "ready": bool(key),
+                }
+            )
         ready = [p["id"] for p in providers if p["ready"]]
         return {
             "provider": llm.active_provider(),
@@ -682,8 +670,31 @@ def page_url(port: int, token: str) -> str:
     return f"{base}?{TOKEN_PARAM}={urllib.parse.quote(token)}" if token else base
 
 
-def serve(port: int = DEFAULT_PORT, open_page: bool = True, log=print) -> int:
-    if port_in_use(port):
+def _watch_parent(httpd: ThreadingHTTPServer) -> None:
+    """In app mode the native app holds our stdin open. EOF means it is gone."""
+    def run() -> None:
+        try:
+            while sys.stdin.buffer.read(4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        httpd.shutdown()
+
+    threading.Thread(target=run, name="podx-parent-watch", daemon=True).start()
+
+
+def serve(
+    port: int = DEFAULT_PORT, open_page: bool = True, log=print, app: bool = False
+) -> int:
+    """Run the web interface until Quit, Ctrl-C or, in app mode, the app going away.
+
+    ``app`` is how Podx.app drives this: no browser, one JSON line on stdout once the
+    server is listening (the app reads the URL from it), and shut down when stdin
+    closes or SIGTERM arrives, so the server never outlives the app.
+    """
+    if app:
+        open_page = False
+    if port and port_in_use(port):
         # Already running - most likely a second double-click of Podx.app. Reuse it,
         # taking the token from the session file so the page it opens actually works.
         existing = session.token_for_port(port)
@@ -706,8 +717,14 @@ def serve(port: int = DEFAULT_PORT, open_page: bool = True, log=print) -> int:
     session.write(actual_port, token)
 
     log(f"podx is running at {url}")
-    log("That URL carries this run's session token; requests without it are refused.")
-    log("Click Quit in the page, or press Ctrl-C here, to stop it.")
+    if app:
+        signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=httpd.shutdown).start())
+        _watch_parent(httpd)
+        sys.stdout.write(json.dumps({"url": url, "port": actual_port}) + "\n")
+        sys.stdout.flush()
+    else:
+        log("That URL carries this run's session token; requests without it are refused.")
+        log("Click Quit in the page, or press Ctrl-C here, to stop it.")
     if open_page:
         threading.Timer(0.3, open_browser, args=(url,)).start()
     try:

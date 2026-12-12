@@ -1,6 +1,6 @@
 """podx - export, translate and summarise Apple Podcasts transcripts."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 # Exit codes (see SPEC section 6)
 EXIT_OK = 0

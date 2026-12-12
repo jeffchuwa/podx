@@ -260,38 +260,6 @@ class TestSrtIsValid(unittest.TestCase):
             self.assertLess(m.group(2), m.group(3))
 
 
-class TestClaudeCommand(unittest.TestCase):
-    """Only checks how the command is assembled; claude is never really run."""
-
-    def test_command_shape(self):
-        from unittest import mock
-
-        import podx.llm as llm_mod
-
-        with mock.patch.object(llm_mod, "claude_binary", return_value="/bin/claude"):
-            self.assertEqual(
-                llm_mod.build_command("sonnet"),
-                [
-                    "/bin/claude",
-                    "-p",
-                    "--no-session-persistence",
-                    "--model",
-                    "sonnet",
-                    "--output-format",
-                    "text",
-                ],
-            )
-
-    def test_no_bare_flag(self):
-        # --bare skips the keychain and always yields "Not logged in". Never add it.
-        from unittest import mock
-
-        import podx.llm as llm_mod
-
-        with mock.patch.object(llm_mod, "claude_binary", return_value="/bin/claude"):
-            self.assertNotIn("--bare", llm_mod.build_command("opus"))
-
-
 class TestSummaryPrompts(unittest.TestCase):
     def test_brief_has_only_two_sections(self):
         from podx.llm import summarize_prompt

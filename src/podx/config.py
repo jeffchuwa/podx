@@ -3,9 +3,8 @@
 Stores which AI provider to use and, for the API providers, the key for each one.
 The file is always written with mode 0600 because it can hold API keys.
 
-Four providers ("portals") are supported:
+Three providers ("portals") are supported, all called over their HTTP APIs:
 
-* ``claude-cli``  - the Claude Code CLI you are already signed in to (no key needed)
 * ``anthropic``   - Claude API, billed per token
 * ``gemini``      - Google Gemini API, billed per token
 * ``openai``      - OpenAI API, billed per token
@@ -22,24 +21,20 @@ import re
 import stat
 from pathlib import Path
 
-PROVIDER_CLAUDE_CLI = "claude-cli"
 PROVIDER_ANTHROPIC = "anthropic"
 PROVIDER_GEMINI = "gemini"
 PROVIDER_OPENAI = "openai"
 
 PROVIDERS = (
-    PROVIDER_CLAUDE_CLI,
     PROVIDER_ANTHROPIC,
     PROVIDER_GEMINI,
     PROVIDER_OPENAI,
 )
 
-#: Providers that authenticate with an API key. ``claude-cli`` uses your existing
-#: Claude Code sign-in instead, so it is deliberately absent here.
-KEYED_PROVIDERS = (PROVIDER_ANTHROPIC, PROVIDER_GEMINI, PROVIDER_OPENAI)
+#: Every provider authenticates with an API key.
+KEYED_PROVIDERS = PROVIDERS
 
 PROVIDER_LABELS = {
-    PROVIDER_CLAUDE_CLI: "Claude Code CLI (uses your existing sign-in)",
     PROVIDER_ANTHROPIC: "Claude API (Anthropic API key)",
     PROVIDER_GEMINI: "Gemini API (Google AI Studio key)",
     PROVIDER_OPENAI: "OpenAI API (OpenAI API key)",
@@ -59,14 +54,16 @@ KEY_CONSOLE_URLS = {
     PROVIDER_OPENAI: "https://platform.openai.com/api-keys",
 }
 
-DEFAULT_PROVIDER = PROVIDER_CLAUDE_CLI
+DEFAULT_PROVIDER = PROVIDER_ANTHROPIC
 
 # The language summaries are written in unless a run asks for another one.
 DEFAULT_SUMMARY_LANG = "en"
 _LANG_CODE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
 
-# Legacy config files used {"backend": "cli"|"api", "api_key": "..."}.
-_LEGACY_BACKENDS = {"cli": PROVIDER_CLAUDE_CLI, "api": PROVIDER_ANTHROPIC}
+# Legacy config files used {"backend": "cli"|"api", "api_key": "..."}. podx used to
+# drive the Claude Code CLI as well ("claude-cli"); that now means the Claude API.
+_LEGACY_BACKENDS = {"cli": PROVIDER_ANTHROPIC, "api": PROVIDER_ANTHROPIC}
+_LEGACY_PROVIDERS = {"claude-cli": PROVIDER_ANTHROPIC}
 
 
 def config_dir() -> Path:
@@ -94,6 +91,7 @@ def _coerce(raw: dict) -> dict:
     data = _blank()
 
     provider = str(raw.get("provider") or "").strip().lower()
+    provider = _LEGACY_PROVIDERS.get(provider, provider)
     if provider in PROVIDERS:
         data["provider"] = provider
     else:
@@ -121,6 +119,15 @@ def _coerce(raw: dict) -> dict:
             value = models.get(name)
             if isinstance(value, str) and value.strip():
                 data["models"][name] = value.strip()
+        # A model pinned for the old CLI provider carries over when it is a full
+        # Claude model id; the CLI's short aliases (haiku, sonnet) mean nothing to the API.
+        legacy_model = models.get("claude-cli")
+        if (
+            isinstance(legacy_model, str)
+            and legacy_model.strip().startswith("claude-")
+            and PROVIDER_ANTHROPIC not in data["models"]
+        ):
+            data["models"][PROVIDER_ANTHROPIC] = legacy_model.strip()
 
     root = raw.get("output_root")
     if isinstance(root, str):
@@ -177,7 +184,7 @@ def provider() -> str:
     """The chosen provider, falling back to the default when none was chosen.
 
     Most callers want llm.active_provider() instead: it also takes into account which
-    providers are actually usable, so a Mac without the Claude Code CLI still works.
+    providers have a key, so someone with only OPENAI_API_KEY set still works.
     """
     return load()["provider"] or DEFAULT_PROVIDER
 
@@ -242,9 +249,7 @@ def set_api_key(key: str, name: str | None = None) -> dict:
     data = load()
     name = name or data["provider"]
     if name not in KEYED_PROVIDERS:
-        raise ValueError(
-            f"{name} does not use an API key; it signs in through the Claude Code CLI."
-        )
+        raise ValueError(f"Provider must be one of: {', '.join(KEYED_PROVIDERS)}.")
     data["api_keys"][name] = (key or "").strip()
     save(data)
     return data

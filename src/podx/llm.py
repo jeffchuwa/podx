@@ -1,15 +1,10 @@
-"""Translation and summarisation through one of four AI providers ("portals").
+"""Translation and summarisation through one of three AI providers ("portals").
 
-* ``claude-cli``  - the Claude Code CLI you are already signed in to, so the work is
-  billed against your existing Claude subscription rather than per token. Runs
-  ``claude -p --no-session-persistence --model <model> --output-format text`` with the
-  prompt on stdin. Do not add ``--bare``: it skips the keychain, where the sign-in
-  credentials live, and every call comes back ``Not logged in - Please run /login``.
-* ``anthropic``   - Claude API.
+* ``anthropic``   - Claude API (the default).
 * ``gemini``      - Google Gemini API.
 * ``openai``      - OpenAI API.
 
-The three API providers are called over plain HTTPS with ``urllib`` from the standard
+All three are called over plain HTTPS with ``urllib`` from the standard
 library, so podx never needs a third-party SDK installed. Which provider is used comes
 from ``~/.config/podx/config.json``; keys are supplied by the user and are only read
 from that file or from the environment.
@@ -17,18 +12,13 @@ from that file or from the environment.
 
 from __future__ import annotations
 
-import getpass
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 
 from . import EXIT_LLM, PodxError
 from . import config
@@ -73,16 +63,10 @@ TIER_ALIASES = {
 #: Model ids used for each tier. Override any of these per provider with
 #: `podx settings --provider <name> --model <model-id>`.
 PROVIDER_TIER_MODELS = {
-    config.PROVIDER_CLAUDE_CLI: {
-        # The CLI takes its own short aliases and resolves them itself.
-        TIER_FAST: "haiku",
-        TIER_BALANCED: "sonnet",
-        TIER_POWERFUL: "opus",
-    },
     config.PROVIDER_ANTHROPIC: {
         TIER_FAST: "claude-haiku-5-5",
-        TIER_BALANCED: "claude-sonnet-5",
-        TIER_POWERFUL: "claude-opus-5",
+        TIER_BALANCED: "claude-sonnet-5-5",
+        TIER_POWERFUL: "claude-opus-5-5",
     },
     config.PROVIDER_GEMINI: {
         TIER_FAST: "gemini-2.5-flash",
@@ -116,156 +100,7 @@ def resolve_model(model: str, provider: str | None = None) -> str:
 
 
 # --------------------------------------------------------------------------
-# Provider 1: the Claude Code CLI
-# --------------------------------------------------------------------------
-
-# A process launched from a .app gets PATH=/usr/bin:/bin:/usr/sbin:/sbin, so
-# which() will not find claude. Probe the usual install locations in order.
-CLI_SEARCH_PATHS = (
-    "~/.local/bin/claude",
-    "/opt/homebrew/bin/claude",
-    "/usr/local/bin/claude",
-    "~/.claude/local/claude",
-    "~/.bun/bin/claude",
-    "~/.npm-global/bin/claude",
-)
-
-# PATH prefix handed to the subprocess (claude may shell out to helpers of its own).
-PATH_PREFIX = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
-
-_cached_binary: str | None = None
-
-
-def _is_executable(path: Path) -> bool:
-    try:
-        return path.is_file() and os.access(path, os.X_OK)
-    except OSError:
-        return False
-
-
-def find_claude_binary() -> str | None:
-    """Look for claude on PATH, then in the usual places. None is never cached."""
-    found = shutil.which("claude")
-    if found and _is_executable(Path(found)):
-        return found
-    for raw in CLI_SEARCH_PATHS:
-        candidate = Path(raw).expanduser()
-        if _is_executable(candidate):
-            return str(candidate)
-    return None
-
-
-def claude_binary() -> str:
-    global _cached_binary
-    if _cached_binary and _is_executable(Path(_cached_binary)):
-        return _cached_binary
-    found = find_claude_binary()
-    if not found:
-        alternatives = [n for n in config.KEYED_PROVIDERS if provider_ready(n)]
-        if alternatives:
-            fix = (
-                "You already have a key for "
-                + ", ".join(alternatives)
-                + f". Switch with:  podx settings --provider {alternatives[0]}"
-            )
-        else:
-            fix = (
-                "Either install the Claude Code CLI (https://claude.com/claude-code) "
-                "and sign in, or use an API provider:\n"
-                "  podx settings --provider openai    --api-key -\n"
-                "  podx settings --provider anthropic --api-key -\n"
-                "  podx settings --provider gemini    --api-key -"
-            )
-        raise PodxError(
-            "The claude command is not installed on this Mac, so the Claude Code CLI "
-            f"provider cannot be used.\n{fix}",
-            EXIT_LLM,
-            retryable=False,
-        )
-    _cached_binary = found
-    return found
-
-
-def reset_binary_cache() -> None:
-    global _cached_binary
-    _cached_binary = None
-
-
-def subprocess_env(base: dict | None = None) -> dict:
-    """Environment for the claude subprocess: full PATH, and a HOME and USER."""
-    env = dict(os.environ if base is None else base)
-    prefix = [str(Path(p).expanduser()) for p in PATH_PREFIX]
-    existing = [p for p in (env.get("PATH") or "").split(os.pathsep) if p]
-    merged = prefix + [p for p in existing if p not in prefix]
-    env["PATH"] = os.pathsep.join(merged)
-    if not env.get("HOME"):
-        env["HOME"] = str(Path.home())
-    if not env.get("USER"):
-        try:
-            env["USER"] = getpass.getuser()
-        except Exception:  # noqa: BLE001 - not worth failing over
-            pass
-    return env
-
-
-def build_command(model: str) -> list[str]:
-    return [
-        claude_binary(),
-        "-p",
-        "--no-session-persistence",
-        "--model",
-        model,
-        "--output-format",
-        "text",
-    ]
-
-
-def call_claude_cli(prompt: str, model: str, timeout: int = CALL_TIMEOUT) -> str:
-    """One call. A non-zero exit or empty output both count as a failure."""
-    model_id = resolve_model(model, config.PROVIDER_CLAUDE_CLI)
-    try:
-        proc = subprocess.run(
-            build_command(model_id),
-            input=prompt,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=subprocess_env(),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise PodxError(
-            f"The claude command did not return within {timeout} seconds.", EXIT_LLM
-        ) from exc
-    except OSError as exc:
-        raise PodxError(
-            f"Could not start claude ({exc}). Check that the Claude Code CLI works.",
-            EXIT_LLM,
-            retryable=False,
-        ) from exc
-
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        tail = detail[-1] if detail else f"exit code {proc.returncode}"
-        signed_out = "not logged in" in " ".join(detail).lower()
-        raise PodxError(
-            f"The claude command failed ({tail}). "
-            + (
-                "Run `claude` once and sign in, then try again."
-                if signed_out
-                else "Check that Claude Code is signed in, then try again."
-            ),
-            EXIT_LLM,
-            retryable=not signed_out,
-        )
-
-    out = (proc.stdout or "").strip()
-    if not out:
-        raise PodxError("The claude command returned nothing. Try again.", EXIT_LLM)
-    return out
-
-
-# --------------------------------------------------------------------------
-# Providers 2-4: HTTP APIs
+# Providers: HTTP APIs
 #
 # Called with urllib so that podx stays dependency-free. Each provider gets a
 # small request builder and response reader; everything else is shared.
@@ -284,9 +119,16 @@ def _missing_key_error(provider: str) -> PodxError:
     label = config.PROVIDER_LABELS.get(provider, provider)
     url = config.KEY_CONSOLE_URLS.get(provider, "")
     where = f" You can create one at {url}." if url else ""
+    others = [n for n in config.KEYED_PROVIDERS if n != provider and config.api_key(n)]
+    switch = (
+        f" You already have a key for {', '.join(others)}. Switch with: "
+        f"podx settings --provider {others[0]}"
+        if others
+        else ""
+    )
     return PodxError(
         f"No API key set for {label}. Add one in Settings, or run "
-        f"`podx settings --provider {provider} --api-key <key>`.{where}",
+        f"`podx settings --provider {provider} --api-key <key>`.{where}{switch}",
         EXIT_LLM,
         retryable=False,
     )
@@ -486,9 +328,7 @@ API_CALLERS = {
 
 
 def provider_ready(name: str) -> bool:
-    """Can this provider actually be used right now?"""
-    if name == config.PROVIDER_CLAUDE_CLI:
-        return find_claude_binary() is not None
+    """Can this provider actually be used right now, that is, does it have a key?"""
     return bool(config.api_key(name))
 
 
@@ -499,9 +339,8 @@ def ready_providers() -> list:
 def active_provider() -> str:
     """The provider to use: the user's choice, or the best guess on a fresh install.
 
-    Claude Code is only the default when it is actually installed. Someone who has
-    never opened Settings but does have, say, OPENAI_API_KEY in their environment gets
-    that instead of a dead end. Once a choice is saved it is always honoured, even if
+    Someone who has never opened Settings but does have, say, OPENAI_API_KEY in their
+    environment gets that instead of a dead end. Once a choice is saved it is always honoured, even if
     that provider is currently unusable, so nothing switches under the user's feet.
     """
     chosen = config.stored_provider()
@@ -521,8 +360,6 @@ def ensure_ready() -> None:
     name = active_provider()
     if provider_ready(name):
         return
-    if name == config.PROVIDER_CLAUDE_CLI:
-        claude_binary()  # raises with the full install-or-switch guidance
     raise _missing_key_error(name)
 
 
@@ -530,9 +367,9 @@ def call_model(prompt: str, model: str, timeout: int = CALL_TIMEOUT, log=None) -
     """Send one prompt to whichever provider is configured."""
     provider = active_provider()
     caller = API_CALLERS.get(provider)
-    if caller is not None:
-        return caller(prompt, model, timeout, log=log)
-    return call_claude_cli(prompt, model, timeout=timeout)
+    if caller is None:
+        raise PodxError(f"Unknown AI provider: {provider}.", EXIT_LLM, retryable=False)
+    return caller(prompt, model, timeout, log=log)
 
 
 def _stderr(message: str) -> None:

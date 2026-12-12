@@ -1,4 +1,4 @@
-"""AI providers: claude binary probing, subprocess environment, config, HTTP backends.
+"""AI providers: config, model tiers and the HTTP backends.
 
 The three API providers are exercised against a fake urlopen, so no network is used
 and no API key is ever needed to run the tests.
@@ -18,119 +18,6 @@ import _bootstrap  # noqa: F401
 
 from podx import EXIT_LLM, PodxError
 from podx import config, llm
-
-
-def make_executable(path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
-    path.chmod(0o755)
-    return path
-
-
-# --------------------------------------------------------------------------
-# A1: probing for the claude executable
-# --------------------------------------------------------------------------
-
-class TestClaudeBinaryProbe(unittest.TestCase):
-    def setUp(self):
-        llm.reset_binary_cache()
-        self.addCleanup(llm.reset_binary_cache)
-
-    def test_which_wins_when_available(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            found = make_executable(Path(tmp) / "claude")
-            with mock.patch.object(llm.shutil, "which", return_value=str(found)):
-                self.assertEqual(llm.find_claude_binary(), str(found))
-
-    def test_falls_back_to_known_locations(self):
-        """When which() finds nothing (a .app's PATH), fall back to fixed locations."""
-        with tempfile.TemporaryDirectory() as tmp:
-            target = make_executable(Path(tmp) / "local" / "bin" / "claude")
-            with mock.patch.object(llm.shutil, "which", return_value=None), mock.patch.object(
-                llm, "CLI_SEARCH_PATHS", ("/definitely/not/here/claude", str(target))
-            ):
-                self.assertEqual(llm.find_claude_binary(), str(target))
-                self.assertEqual(llm.claude_binary(), str(target))
-
-    def test_probe_order_first_wins(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            first = make_executable(Path(tmp) / "a" / "claude")
-            second = make_executable(Path(tmp) / "b" / "claude")
-            with mock.patch.object(llm.shutil, "which", return_value=None), mock.patch.object(
-                llm, "CLI_SEARCH_PATHS", (str(first), str(second))
-            ):
-                self.assertEqual(llm.find_claude_binary(), str(first))
-
-    def test_non_executable_file_is_skipped(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            plain = Path(tmp) / "claude"
-            plain.write_text("not executable", encoding="utf-8")
-            plain.chmod(0o644)
-            with mock.patch.object(llm.shutil, "which", return_value=None), mock.patch.object(
-                llm, "CLI_SEARCH_PATHS", (str(plain),)
-            ):
-                self.assertIsNone(llm.find_claude_binary())
-
-    def test_none_found_raises_podx_error(self):
-        with mock.patch.object(llm.shutil, "which", return_value=None), mock.patch.object(
-            llm, "CLI_SEARCH_PATHS", ("/nope/claude",)
-        ):
-            with self.assertRaises(PodxError) as ctx:
-                llm.claude_binary()
-        self.assertEqual(ctx.exception.code, EXIT_LLM)
-        self.assertFalse(ctx.exception.retryable)
-
-    def test_result_is_cached(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            target = make_executable(Path(tmp) / "claude")
-            with mock.patch.object(llm.shutil, "which", return_value=str(target)) as which:
-                llm.claude_binary()
-                llm.claude_binary()
-                self.assertEqual(which.call_count, 1)
-
-
-# --------------------------------------------------------------------------
-# A2: the subprocess environment
-# --------------------------------------------------------------------------
-
-class TestSubprocessEnv(unittest.TestCase):
-    def test_path_prefixed(self):
-        env = llm.subprocess_env({"PATH": "/usr/bin:/bin", "HOME": "/tmp/h", "USER": "u"})
-        parts = env["PATH"].split(os.pathsep)
-        expected = [str(Path(p).expanduser()) for p in llm.PATH_PREFIX]
-        self.assertEqual(parts[: len(expected)], expected)
-        # The original entries survive, after the prefix.
-        self.assertIn("/usr/bin", parts)
-        self.assertLess(parts.index(expected[0]), parts.index("/usr/bin"))
-
-    def test_app_launch_path_is_fixed(self):
-        """This is exactly the PATH a .app gets, and it has to be topped up."""
-        env = llm.subprocess_env({"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
-        self.assertIn(str(Path("~/.local/bin").expanduser()), env["PATH"].split(os.pathsep))
-
-    def test_no_duplicate_entries(self):
-        first = str(Path(llm.PATH_PREFIX[0]).expanduser())
-        env = llm.subprocess_env({"PATH": f"{first}:/usr/bin"})
-        self.assertEqual(env["PATH"].split(os.pathsep).count(first), 1)
-
-    def test_home_filled_in(self):
-        env = llm.subprocess_env({"PATH": "/usr/bin"})
-        self.assertEqual(env["HOME"], str(Path.home()))
-
-    def test_user_filled_in(self):
-        env = llm.subprocess_env({"PATH": "/usr/bin", "HOME": "/tmp/h"})
-        self.assertTrue(env.get("USER"))
-
-    def test_existing_home_user_preserved(self):
-        env = llm.subprocess_env({"PATH": "/usr/bin", "HOME": "/tmp/keep", "USER": "keepme"})
-        self.assertEqual(env["HOME"], "/tmp/keep")
-        self.assertEqual(env["USER"], "keepme")
-
-    def test_empty_path_still_gets_prefix(self):
-        env = llm.subprocess_env({})
-        self.assertIn(
-            str(Path(llm.PATH_PREFIX[0]).expanduser()), env["PATH"].split(os.pathsep)
-        )
 
 
 # --------------------------------------------------------------------------
@@ -161,7 +48,7 @@ class TestConfig(TempHomeTestCase):
     def test_defaults_when_missing(self):
         data = config.load()
         self.assertEqual(data["provider"], "", "a fresh install has chosen nothing yet")
-        self.assertEqual(config.provider(), config.PROVIDER_CLAUDE_CLI)
+        self.assertEqual(config.provider(), config.PROVIDER_ANTHROPIC)
         self.assertEqual(config.api_key(config.PROVIDER_ANTHROPIC), "")
 
     def test_save_and_load_roundtrip(self):
@@ -189,12 +76,12 @@ class TestConfig(TempHomeTestCase):
     def test_corrupt_file_falls_back_to_defaults(self):
         config.config_dir().mkdir(parents=True, exist_ok=True)
         config.config_path().write_text("{not json", encoding="utf-8")
-        self.assertEqual(config.provider(), config.PROVIDER_CLAUDE_CLI)
+        self.assertEqual(config.provider(), config.PROVIDER_ANTHROPIC)
 
     def test_unknown_provider_in_file_falls_back(self):
         config.config_dir().mkdir(parents=True, exist_ok=True)
         config.config_path().write_text('{"provider": "hal9000"}', encoding="utf-8")
-        self.assertEqual(config.provider(), config.PROVIDER_CLAUDE_CLI)
+        self.assertEqual(config.provider(), config.PROVIDER_ANTHROPIC)
         self.assertEqual(config.stored_provider(), "")
 
     def test_a_saved_choice_is_recorded_as_chosen(self):
@@ -206,9 +93,9 @@ class TestConfig(TempHomeTestCase):
         with self.assertRaises(ValueError):
             config.set_provider("nope")
 
-    def test_claude_cli_takes_no_key(self):
+    def test_an_unknown_provider_takes_no_key(self):
         with self.assertRaises(ValueError):
-            config.set_api_key("x", config.PROVIDER_CLAUDE_CLI)
+            config.set_api_key("x", "claude-cli")
 
     def test_env_key_used_when_config_empty(self):
         os.environ["GEMINI_API_KEY"] = "from-env"
@@ -257,9 +144,25 @@ class TestLegacyConfigMigration(TempHomeTestCase):
         config.config_dir().mkdir(parents=True, exist_ok=True)
         config.config_path().write_text(json.dumps(payload), encoding="utf-8")
 
-    def test_legacy_cli_backend(self):
+    def test_legacy_cli_backend_becomes_anthropic(self):
         self._write({"backend": "cli", "api_key": ""})
-        self.assertEqual(config.provider(), config.PROVIDER_CLAUDE_CLI)
+        self.assertEqual(config.provider(), config.PROVIDER_ANTHROPIC)
+
+    def test_the_removed_cli_provider_becomes_anthropic(self):
+        """podx no longer drives the Claude Code CLI; a saved choice of it means the API."""
+        self._write({"provider": "claude-cli", "models": {"claude-cli": "claude-haiku-5-5"}})
+        self.assertEqual(config.stored_provider(), config.PROVIDER_ANTHROPIC)
+        self.assertEqual(config.model_override(config.PROVIDER_ANTHROPIC), "claude-haiku-5-5")
+
+    def test_a_cli_alias_is_not_carried_over_as_a_model(self):
+        self._write({"provider": "claude-cli", "models": {"claude-cli": "haiku"}})
+        self.assertEqual(config.model_override(config.PROVIDER_ANTHROPIC), "")
+
+    def test_an_anthropic_pin_beats_the_old_cli_pin(self):
+        self._write(
+            {"models": {"claude-cli": "claude-haiku-5-5", "anthropic": "claude-opus-5-5"}}
+        )
+        self.assertEqual(config.model_override(config.PROVIDER_ANTHROPIC), "claude-opus-5-5")
 
     def test_legacy_api_backend_becomes_anthropic(self):
         self._write({"backend": "api", "api_key": "sk-ant-legacy"})
@@ -280,15 +183,15 @@ class TestLegacyConfigMigration(TempHomeTestCase):
 class TestModelResolution(TempHomeTestCase):
     def test_tiers_map_per_provider(self):
         self.assertEqual(
-            llm.resolve_model("balanced", config.PROVIDER_ANTHROPIC), "claude-sonnet-5"
+            llm.resolve_model("balanced", config.PROVIDER_ANTHROPIC), "claude-sonnet-5-5"
+        )
+        self.assertEqual(
+            llm.resolve_model("fast", config.PROVIDER_ANTHROPIC), "claude-haiku-5-5"
         )
         self.assertEqual(
             llm.resolve_model("balanced", config.PROVIDER_GEMINI), "gemini-2.5-flash"
         )
         self.assertEqual(llm.resolve_model("balanced", config.PROVIDER_OPENAI), "gpt-5")
-        self.assertEqual(
-            llm.resolve_model("balanced", config.PROVIDER_CLAUDE_CLI), "sonnet"
-        )
 
     def test_vendor_aliases_fold_onto_tiers(self):
         self.assertEqual(llm.resolve_model("sonnet", config.PROVIDER_OPENAI), "gpt-5")
@@ -387,7 +290,7 @@ class TestAnthropicProvider(ProviderTestCase):
         self.assertEqual(req["url"], llm.ANTHROPIC_URL)
         self.assertEqual(req["headers"]["x-api-key"], self.key)
         self.assertEqual(req["headers"]["anthropic-version"], llm.ANTHROPIC_VERSION)
-        self.assertEqual(req["body"]["model"], "claude-sonnet-5")
+        self.assertEqual(req["body"]["model"], "claude-sonnet-5-5")
         self.assertEqual(req["body"]["messages"], [{"role": "user", "content": "prompt"}])
 
     def test_non_text_blocks_ignored(self):
@@ -620,13 +523,20 @@ class TestRetryPolicy(TempHomeTestCase):
 
 
 class TestDispatch(TempHomeTestCase):
-    def test_default_provider_is_the_claude_cli(self):
-        self.assertEqual(config.provider(), config.PROVIDER_CLAUDE_CLI)
+    def test_default_provider_is_the_claude_api(self):
+        self.assertEqual(config.provider(), config.PROVIDER_ANTHROPIC)
+        self.assertEqual(llm.active_provider(), config.PROVIDER_ANTHROPIC)
 
-    def test_dispatch_goes_to_the_cli_by_default(self):
-        with mock.patch.object(llm, "call_claude_cli", return_value="from cli") as cli:
-            self.assertEqual(llm.call_model("p", "balanced"), "from cli")
-        cli.assert_called_once()
+    def test_dispatch_goes_to_the_claude_api_by_default(self):
+        with mock.patch.dict(
+            llm.API_CALLERS, {config.PROVIDER_ANTHROPIC: lambda *a, **k: "from api"}
+        ):
+            self.assertEqual(llm.call_model("p", "balanced"), "from api")
+
+    def test_the_default_models_are_claude_haiku(self):
+        self.assertEqual(llm.DEFAULT_SUMMARIZE_MODEL, llm.TIER_FAST)
+        self.assertEqual(llm.DEFAULT_TRANSLATE_MODEL, llm.TIER_FAST)
+        self.assertEqual(llm.resolve_model(llm.DEFAULT_SUMMARIZE_MODEL), "claude-haiku-5-5")
 
     def test_each_provider_reaches_its_own_caller(self):
         for name in config.KEYED_PROVIDERS:
@@ -640,32 +550,16 @@ class TestDispatch(TempHomeTestCase):
 
 
 # --------------------------------------------------------------------------
-# F: a Mac with no Claude Code installed must still work
+# F: picking a provider when nothing has been chosen yet
 # --------------------------------------------------------------------------
 
-class NoClaudeCodeTestCase(TempHomeTestCase):
-    """Simulate a Mac where the claude CLI is nowhere to be found."""
-
-    def setUp(self):
-        super().setUp()
-        llm.reset_binary_cache()
-        self.addCleanup(llm.reset_binary_cache)
-        which = mock.patch.object(llm.shutil, "which", return_value=None)
-        which.start()
-        self.addCleanup(which.stop)
-        paths = mock.patch.object(llm, "CLI_SEARCH_PATHS", ("/nonexistent/claude",))
-        paths.start()
-        self.addCleanup(paths.stop)
-
-
-class TestWithoutClaudeCode(NoClaudeCodeTestCase):
-    def test_the_cli_provider_is_reported_as_not_ready(self):
-        self.assertFalse(llm.provider_ready(config.PROVIDER_CLAUDE_CLI))
+class TestProviderSelection(TempHomeTestCase):
+    def test_nothing_is_ready_without_a_key(self):
         self.assertEqual(llm.ready_providers(), [])
 
-    def test_a_bare_install_still_falls_back_to_the_cli_provider(self):
+    def test_a_bare_install_still_names_a_provider(self):
         """Nothing is usable, but podx must still name a provider rather than crash."""
-        self.assertEqual(llm.active_provider(), config.PROVIDER_CLAUDE_CLI)
+        self.assertEqual(llm.active_provider(), config.PROVIDER_ANTHROPIC)
 
     def test_an_api_key_in_the_environment_is_picked_up_automatically(self):
         os.environ["OPENAI_API_KEY"] = "sk-from-the-environment"
@@ -693,15 +587,13 @@ class TestWithoutClaudeCode(NoClaudeCodeTestCase):
             llm.ensure_ready()
         message = ctx.exception.message
         self.assertFalse(ctx.exception.retryable)
-        self.assertIn("not installed", message)
-        self.assertIn("claude.com/claude-code", message)
-        # Every alternative is spelled out as a command the user can run.
-        for name in config.KEYED_PROVIDERS:
-            self.assertIn(f"--provider {name}", message)
+        self.assertIn("No API key set", message)
+        self.assertIn("--provider anthropic", message)
+        self.assertIn("console.anthropic.com", message)
 
     def test_the_error_points_at_a_key_the_user_already_has(self):
         os.environ["OPENAI_API_KEY"] = "sk-already-here"
-        config.set_provider(config.PROVIDER_CLAUDE_CLI)  # explicitly chosen, unusable
+        config.set_provider(config.PROVIDER_ANTHROPIC)  # explicitly chosen, no key
         with self.assertRaises(PodxError) as ctx:
             llm.ensure_ready()
         self.assertIn("You already have a key for openai", ctx.exception.message)
@@ -719,12 +611,18 @@ class TestWithoutClaudeCode(NoClaudeCodeTestCase):
         self.assertIn("No API key set", ctx.exception.message)
         self.assertIn("aistudio.google.com", ctx.exception.message)
 
-    def test_model_resolution_still_works_without_the_cli(self):
+    def test_model_resolution_follows_the_active_provider(self):
         config.set_api_key("k", config.PROVIDER_OPENAI)
         self.assertEqual(llm.resolve_model("balanced"), "gpt-5")
 
+    def test_no_subprocess_is_ever_started_for_a_model_call(self):
+        """Every model call goes over HTTP; podx no longer shells out to claude."""
+        import inspect
 
-class TestExportNeedsNoProvider(NoClaudeCodeTestCase):
+        self.assertNotIn("subprocess", inspect.getsource(llm))
+
+
+class TestExportNeedsNoProvider(TempHomeTestCase):
     """The core feature has to work with no AI provider at all."""
 
     def test_actions_module_imports_and_exposes_export(self):

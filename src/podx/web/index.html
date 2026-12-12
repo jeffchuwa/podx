@@ -137,8 +137,7 @@ td.t { font-variant-numeric: tabular-nums; color: var(--muted); white-space: now
   <div class="notice" style="margin:0">
     <strong>No AI provider set up yet.</strong>
     Exporting transcripts works right now. To summarize or translate as well, connect
-    one of four providers &mdash; the Claude Code CLI you may already be signed in to,
-    or a Claude, Gemini or OpenAI API key.
+    one of three providers with an API key: Claude (Anthropic), Gemini or OpenAI.
     <div style="margin-top:9px">
       <button class="small" id="setup-open">Choose a provider</button>
     </div>
@@ -685,7 +684,7 @@ function portalRow(p, activeId) {
   name.textContent = p.label;
   const badge = document.createElement("span");
   badge.className = "badge" + (p.ready ? " ready" : "");
-  badge.textContent = p.ready ? "ready" : (p.needs_key ? "needs a key" : "not found");
+  badge.textContent = p.ready ? "ready" : "needs a key";
   head.append(radio, name, badge);
   box.appendChild(head);
 
@@ -734,24 +733,6 @@ function portalRow(p, activeId) {
       row.appendChild(clear);
       body.appendChild(row);
     }
-  } else {
-    const hint = document.createElement("div");
-    hint.className = "hint";
-    if (p.cli_path) {
-      hint.textContent =
-        "Signed in through the Claude Code CLI at " + p.cli_path + ". No API key needed.";
-    } else {
-      hint.textContent =
-        "Not installed on this Mac. Install it and sign in, or use one of the API "
-        + "providers below. ";
-      const a = document.createElement("a");
-      a.href = p.install_url || "https://claude.com/claude-code";
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = "Install Claude Code";
-      hint.appendChild(a);
-    }
-    body.appendChild(hint);
   }
 
   const modelRow = document.createElement("label");
@@ -793,7 +774,7 @@ async function loadSettings() {
 
 function chosenProvider() {
   const r = document.querySelector('input[name=provider]:checked');
-  return r ? r.value : "claude-cli";
+  return r ? r.value : "anthropic";
 }
 
 async function saveSettings(extra) {

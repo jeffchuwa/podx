@@ -503,18 +503,17 @@ class TestSettingsEndpoints(ServerTestCase):
 
     def test_get_defaults(self):
         data = self.get()
-        self.assertEqual(data["provider"], "claude-cli")
+        self.assertEqual(data["provider"], "anthropic")
         self.assertIn("config_path", data)
         self.assertIn("output_root", data)
 
-    def test_all_four_portals_are_offered(self):
+    def test_the_three_api_portals_are_offered(self):
         data = self.get()
         ids = [p["id"] for p in data["providers"]]
-        self.assertEqual(ids, ["claude-cli", "anthropic", "gemini", "openai"])
+        self.assertEqual(ids, ["anthropic", "gemini", "openai"])
 
     def test_keyed_providers_are_marked_and_carry_a_signup_link(self):
         data = self.get()
-        self.assertFalse(self.provider(data, "claude-cli")["needs_key"])
         for name in ("anthropic", "gemini", "openai"):
             entry = self.provider(data, name)
             self.assertTrue(entry["needs_key"])
@@ -522,15 +521,10 @@ class TestSettingsEndpoints(ServerTestCase):
             self.assertTrue(entry["key_url"].startswith("https://"))
             self.assertTrue(entry["env_vars"])
 
-    def test_claude_cli_portal_reports_the_binary(self):
-        entry = self.provider(self.get(), "claude-cli")
-        self.assertIn("cli_path", entry)
-        self.assertIn("ready", entry)
-
     # -- writing -----------------------------------------------------------
 
     def test_switch_provider(self):
-        for name in ("gemini", "openai", "anthropic", "claude-cli"):
+        for name in ("gemini", "openai", "anthropic"):
             with self.subTest(provider=name):
                 status, data = self.post({"provider": name})
                 self.assertEqual(status, 200)
@@ -539,7 +533,11 @@ class TestSettingsEndpoints(ServerTestCase):
     def test_invalid_provider_is_400(self):
         status, data = self.post({"provider": "hal9000"})
         self.assertEqual(status, 400)
-        self.assertIn("claude-cli", data["error"])
+        self.assertIn("anthropic", data["error"])
+
+    def test_the_removed_cli_provider_is_refused(self):
+        status, _ = self.post({"provider": "claude-cli"})
+        self.assertEqual(status, 400)
 
     def test_keys_are_saved_per_provider(self):
         _, data = self.post(
@@ -589,9 +587,9 @@ class TestSettingsEndpoints(ServerTestCase):
         mode = stat_mod.S_IMODE(config.config_path().stat().st_mode)
         self.assertEqual(mode, 0o600)
 
-    def test_a_key_is_never_written_for_the_cli_provider(self):
-        _, data = self.post({"provider": "claude-cli", "keys": {"claude-cli": "nope"}})
-        self.assertFalse(self.provider(data, "claude-cli")["has_key"])
+    def test_a_key_for_an_unknown_provider_is_ignored(self):
+        _, data = self.post({"keys": {"claude-cli": "nope"}})
+        self.assertNotIn("claude-cli", [p["id"] for p in data["providers"]])
 
     # -- the test endpoint -------------------------------------------------
 
@@ -619,7 +617,7 @@ class TestSettingsEndpoints(ServerTestCase):
         data = json.loads(text)
         self.assertTrue(data["ok"])
         self.assertEqual(data["reply"], "OK")
-        self.assertEqual(data["provider"], "claude-cli")
+        self.assertEqual(data["provider"], "anthropic")
 
     def test_test_endpoint_names_the_active_provider(self):
         from unittest import mock
