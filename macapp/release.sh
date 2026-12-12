@@ -15,8 +15,10 @@ VERSION=$1; NOTES=${2:-"Podx $1"}
 [[ $VERSION =~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' ]] || { echo "usage: macapp/release.sh 2.1 \"更新说明\""; exit 1; }
 REPO=jeffchuwa/podx
 cd "$(dirname "$0")"
-# Any notarytool profile for team VJRWY26AGT works; set NOTARY_PROFILE to use another.
-NOTARY_PROFILE=${NOTARY_PROFILE:-news-clipper-notary}
+# Needs, once: xcrun notarytool store-credentials podx-notary --apple-id … --team-id VJRWY26AGT
+# (any profile for that team works; set NOTARY_PROFILE to use another).
+
+NOTARY_PROFILE=${NOTARY_PROFILE:-podx-notary}
 SPARKLE=vendor/sparkle
 
 # The build number Sparkle compares: 1.2 -> 10200, 1.2.3 -> 10203.
