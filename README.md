@@ -3,100 +3,96 @@
 [![tests](https://github.com/jeffchuwa/podx/actions/workflows/tests.yml/badge.svg)](https://github.com/jeffchuwa/podx/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![python: 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](pyproject.toml)
+[![macOS 14+ · Apple silicon](https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20silicon-black.svg)](https://github.com/jeffchuwa/podx/releases/latest)
 
-A Mac tool that exports the transcripts the Apple **Podcasts** app has already generated
-on your Mac into Markdown, plain text or SRT — then translates or summarizes them with
-the AI provider of your choice. Use it from the command line, or from a small local web
-page that a `Podx.app` launcher opens in your browser.
+A Mac app that exports the transcripts the Apple **Podcasts** app has already generated
+on your Mac into Markdown, plain text or SRT, then translates or summarizes them with
+the AI provider of your choice: Claude, Gemini or OpenAI, through their APIs.
 
 podx reads Apple's local database **read-only**. It never writes to it, never touches
 the app's cache, and never downloads a transcript from the network.
 
 ---
 
-## Requirements
+## Install the app
 
-- macOS with the Apple **Podcasts** app, used at least once.
-- **Python 3.9 or newer.** Nothing else. podx uses only the Python standard library —
-  no `pip install`, no virtualenv, no SDKs. The Python that ships with Apple's Command
-  Line Tools is new enough.
-- For `translate` and `summarize`, one of the four AI providers below. **None of them
-  is required to install or run podx** — `export`, `list` and `info` work on their own,
-  and podx tells you what to connect if you ask for something that needs a provider.
+1. Download **[Podx.dmg](https://github.com/jeffchuwa/podx/releases/latest/download/Podx.dmg)**
+   from the [latest release](https://github.com/jeffchuwa/podx/releases/latest).
+2. Open it and drag **Podx** into **Applications**.
+3. Open Podx. It asks for **Full Disk Access** (see below), then add an API key under
+   **Settings**.
 
----
+Requirements: a Mac with **Apple silicon** (M1 or later) and **macOS 14** or later, with
+the Apple **Podcasts** app used at least once. Nothing else: the app carries its own
+Python. It is signed with a Developer ID and notarized by Apple, and it updates itself
+(**Podx › Check for Updates…**).
 
-## Install
+For `translate` and `summarize` you need an API key for one of the three providers below.
+**None is needed to install or run podx**: exporting works on its own, and podx tells you
+what to connect if you ask for something that needs a provider.
 
-With [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/), which puts
-`podx` on your PATH in an isolated environment:
+### Grant Full Disk Access
+
+The Podcasts library lives in a folder macOS protects. On first launch Podx explains
+this and offers to open the right page: **System Settings › Privacy & Security › Full
+Disk Access**. Switch on **Podx** (if it is not listed, click **+** and pick Podx in
+Applications), then quit and reopen Podx. **Help › Check Apple Podcasts Access** tells
+you whether it worked.
+
+The permission belongs to each application separately: Terminal having it does not give
+it to Podx, and the other way round.
+
+### The command line
+
+The app carries the `podx` command too. Choose **Podx › Install Command Line Tool…** to
+put it at `~/.local/bin/podx` (add `~/.local/bin` to your PATH if needed). Run from
+Terminal, it reads the Podcasts library with Terminal's permission, so give Terminal
+Full Disk Access as well.
+
+Without the app, podx also runs on any Mac with **Python 3.9 or newer**, using only the
+standard library, so there is nothing to `pip install`:
 
 ```bash
 pipx install git+https://github.com/jeffchuwa/podx.git
 # or
 uv tool install git+https://github.com/jeffchuwa/podx.git
+# or run it straight from a clone
+git clone https://github.com/jeffchuwa/podx.git && cd podx && ./podx --help
 ```
 
-Or run it straight from a clone — no install step, because there is nothing to install:
-
-```bash
-git clone https://github.com/jeffchuwa/podx.git
-cd podx
-./podx --help
-```
-
-To put a clone on your PATH:
-
-```bash
-mkdir -p ~/.local/bin
-ln -s "$PWD/podx" ~/.local/bin/podx
-# make sure ~/.local/bin is on your PATH
-```
-
-### Grant Full Disk Access
-
-The Podcasts library lives in a folder macOS protects. The first time podx reads it,
-you will get a permission prompt — click **Allow**.
-
-If no prompt appears, or reads keep failing, open **System Settings → Privacy &
-Security → Full Disk Access** and switch on the app you launch podx from (Terminal, or
-`Podx.app` if you use the desktop launcher). The permission is granted **per
-application**, so allowing Terminal does not also allow `Podx.app`.
-
-macOS cannot show that prompt while the screen is locked. If a job seems to hang with
-no output, unlock the Mac and try again.
+macOS cannot show a permission prompt while the screen is locked. If a job seems to
+hang with no output, unlock the Mac and try again.
 
 ---
 
 ## Choose an AI provider
 
-podx offers four portals. Pick whichever you already pay for — **you do not need
-Claude Code installed**; it is simply the default when it happens to be there.
+podx offers three providers, all called through their APIs with your own key. Pick
+whichever you already pay for.
 
-| Provider | What it uses | Key needed |
+| Provider | What it uses | Billed |
 | --- | --- | --- |
-| `claude-cli` *(default when installed)* | The **Claude Code CLI** you are already signed in to, billed against your existing subscription | No |
-| `anthropic` | **Claude API**, billed per token | Yes |
-| `gemini` | **Google Gemini API**, billed per token | Yes |
-| `openai` | **OpenAI API**, billed per token | Yes |
+| `anthropic` *(default)* | **Claude API** | per token, by Anthropic |
+| `gemini` | **Google Gemini API** | per token, by Google |
+| `openai` | **OpenAI API** | per token, by OpenAI |
+
+In the app, open **Settings**, paste a key into the provider you want and select it.
+From the command line:
 
 ```bash
-./podx settings                                   # show the current setup
-./podx settings --provider gemini                 # switch provider
-./podx settings --provider openai --api-key -     # paste the key on stdin
-./podx settings --test                            # send one test request
+podx settings                                     # show the current setup
+podx settings --provider gemini                   # switch provider
+podx settings --provider openai --api-key -       # paste the key on stdin
+podx settings --test                              # send one test request
 ```
 
 `--api-key -` reads the key from standard input so it never lands in your shell
 history. You can also pass it inline with `--api-key sk-...` if you prefer.
 
-The same four portals are in the **Settings** panel of the web interface.
-
 ### If you have never chosen one
 
-On a fresh install podx picks the first provider that can actually run: the Claude Code
-CLI if it is installed, otherwise whichever provider you already have a key for,
-including one sitting in an environment variable. `podx settings` marks this as
+On a fresh install podx picks the first provider you already have a key for, including
+one sitting in an environment variable, and otherwise the Claude API. `podx settings` marks this as
 `[auto-detected]`. The moment you choose a provider yourself, that choice is honoured
 from then on, even if it is temporarily unusable — nothing switches under your feet.
 
@@ -158,17 +154,17 @@ To delete a stored key:
 Instead of naming a model per provider, podx takes three portable tiers and maps each
 onto that provider's models:
 
-| Tier | claude-cli | anthropic | gemini | openai |
-| --- | --- | --- | --- | --- |
-| `fast` *(default)* | haiku | claude-haiku-5-5 | gemini-2.5-flash | gpt-5-mini |
-| `balanced` | sonnet | claude-sonnet-5 | gemini-2.5-flash | gpt-5 |
-| `powerful` | opus | claude-opus-5 | gemini-2.5-pro | gpt-5 |
+| Tier | anthropic | gemini | openai |
+| --- | --- | --- | --- |
+| `fast` *(default)* | claude-haiku-5-5 | gemini-2.5-flash | gpt-5-mini |
+| `balanced` | claude-sonnet-5-5 | gemini-2.5-flash | gpt-5 |
+| `powerful` | claude-opus-5-5 | gemini-2.5-pro | gpt-5 |
 
 Any other value is passed straight through, so you can always name a model directly:
 
 ```bash
-./podx summarize 1000787605034 --model gpt-4o
-./podx settings --provider openai --model gpt-4o    # or pin it as the default
+podx summarize 1000787605034 --model gpt-4o
+podx settings --provider openai --model gpt-4o    # or pin it as the default
 ```
 
 ---
@@ -191,6 +187,8 @@ podx detects the file within a couple of seconds and carries on.
 
 ## The web interface
 
+The Podx app is this interface in its own window. From the command line:
+
 ```bash
 podx serve        # starts the local service and opens the page in your browser
 ```
@@ -200,51 +198,9 @@ and open the results or reveal them in Finder. The service binds `127.0.0.1` onl
 guarded by a session token; see [Privacy and security](#privacy-and-security). Running
 `podx serve` again while it is up reuses the running service and just opens the page.
 
-### A double-clickable launcher
-
-`Podx.app` is a tiny AppleScript applet that runs `podx serve` in the background. Build
-it once and keep it in Applications:
-
-```bash
-ROOT="$HOME/path/to/podx"     # wherever you cloned this repository
-cat > /tmp/podx-launcher.applescript <<EOS
-try
-	do shell script "export PATH=\\"\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH\\"; /opt/homebrew/bin/python3.13 '$ROOT/podx' serve >/dev/null 2>&1"
-end try
-EOS
-osacompile -o /Applications/Podx.app /tmp/podx-launcher.applescript
-```
-
-**Granting Full Disk Access — add the executable, not the app.** For an ad-hoc signed
-applet, macOS checks the permission against the executable *inside* the bundle
-(`Podx.app/Contents/MacOS/applet`). Clicking **+** in System Settings and picking
-`Podx.app` records the bundle path instead, which never matches, so access stays
-refused. Instead: System Settings > Privacy & Security > Full Disk Access > **+**, press
-**Cmd-Shift-G**, paste `/Applications/Podx.app/Contents/MacOS/applet`, press Return,
-click Open, and make sure its switch is on. Then quit and reopen Podx.
-
-You can confirm what macOS decided in its log:
-
-```bash
-/usr/bin/log show --last 5m --info --predicate \
-  'process == "tccd" AND eventMessage CONTAINS "SystemPolicyAllFiles"' | grep Podx
-```
-
-(Use `/usr/bin/log`: in zsh, a bare `log` is a different built-in command.)
-
-The launcher extends `PATH` because an app starts with a bare one (see
-[Known pitfalls](#known-pitfalls)).
-
-It runs the service in the **foreground**, deliberately without a trailing `&`. macOS
-attributes the service's file access to the process "responsible" for it. With `&` the
-applet exits at once, responsibility falls back to Homebrew's `Python.app`, and every
-read of the Podcasts library is refused however many times `Podx.app` is granted Full
-Disk Access. So Podx stays in the Dock while the service runs, and leaves when you press
-**Quit** on the page. Don't force-quit it from the Dock while the service is running:
-the service would keep going but lose its access.
-
-The first launch needs permission to read your Podcasts library (see below). The applet
-is signed ad hoc, so **rebuilding or moving it needs the permission again**.
+The app runs its own copy of the service on a free port and stops it when you quit. If
+you quit while a job is running, it asks first. Its log is at
+`~/Library/Logs/Podx/podx.log` (**Help › Show Log**).
 
 ### Scripting
 
@@ -404,18 +360,32 @@ again, which reuses the running service and opens a URL that works.
 python3 -m unittest discover tests -v
 ```
 
-285 tests, all using fixtures and temp directories. Nothing touches the real Podcasts
+All tests use fixtures and temp directories. Nothing touches the real Podcasts
 database, the real cache, your real config file, or the network.
+
+To build the app (Apple silicon, Command Line Tools installed):
+
+```bash
+macapp/build.sh             # macapp/build/Podx.app, signed with your Developer ID if you have one
+macapp/build.sh --install   # and copy it to /Applications
+macapp/release.sh 2.1 "notes"   # notarize, publish to GitHub Releases, update the appcast
+```
 
 Layout:
 
 ```
 podx                  entry point for running from a clone
+macapp/               the Mac app: a native window around the web interface
+  App.swift           the app (AppKit + WebKit, Sparkle for updates)
+  build.sh            builds and signs macapp/build/Podx.app; --install copies it
+  release.sh          notarizes and publishes a release to GitHub
+  fetch-deps.sh       downloads the pinned Python and Sparkle it bundles
+  makeicon.swift      draws the app icon
 pyproject.toml        packaging; `podx` console script, no dependencies
 src/podx/
   cli.py              argument parsing and terminal output
   actions.py          export / translate / summarize logic
-  llm.py              the four AI providers, chunking, prompts
+  llm.py              the three AI providers, chunking, prompts
   config.py           ~/.config/podx/config.json
   paths.py            where output goes
   library.py          reading MTLibrary.sqlite
@@ -434,14 +404,10 @@ tests/                the test suite
 
 ## Known pitfalls
 
-- **Do not add `--bare` to the `claude` command.** It skips the keychain, where the
-  sign-in credentials live, and every call comes back `Not logged in · Please run
-  /login`.
-- **A `.app` starts with a bare `PATH`** of `/usr/bin:/bin:/usr/sbin:/sbin`, so
-  `which claude` finds nothing. podx also probes `~/.local/bin`, `/opt/homebrew/bin`,
-  `/usr/local/bin` and `~/.claude/local`, and the launcher script extends `PATH` too.
 - **Full Disk Access is granted per application.** Terminal having it does not give
-  `Podx.app` it.
+  Podx it, and the other way round.
+- **macOS cannot ask for permission while the screen is locked.** Reads of the Podcasts
+  library just fail; unlock and try again.
 - **`open "https://podcasts.apple.com/..."` opens a browser**, not the app. podx uses
   `podcasts://` for that reason.
 

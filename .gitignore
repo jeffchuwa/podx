@@ -6,3 +6,5 @@ output/
 *.egg-info/
 build/
 dist/
+macapp/vendor/
+macapp/build/
