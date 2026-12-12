@@ -258,7 +258,7 @@ const LANGUAGES = [
 ];
 // Portable tiers, mapped to a real model id per provider by the server.
 const TIERS = [
-  ["balanced", "balanced"], ["fast", "fast (cheaper)"], ["powerful", "powerful (slower)"]
+  ["fast", "fast"], ["balanced", "balanced"], ["powerful", "powerful (slower)"]
 ];
 
 let currentId = null;     // the job this card is tracking
@@ -350,8 +350,8 @@ async function refreshReadiness() {
 fillSelect("summary_lang", LANGUAGES, "en");
 fillSelect("set_summary_lang", LANGUAGES, "en");
 fillSelect("translate_to", LANGUAGES, "en");
-fillSelect("summary_model", TIERS, "balanced");
-fillSelect("translate_model", TIERS, "balanced");
+fillSelect("summary_model", TIERS, "fast");
+fillSelect("translate_model", TIERS, "fast");
 
 // ---------- submit ----------
 async function start() {
@@ -759,7 +759,7 @@ function portalRow(p, activeId) {
   modelRow.style.display = "grid";
   modelRow.style.gap = "5px";
   const modelLabel = document.createElement("span");
-  const suggested = (p.default_models && p.default_models.balanced) || "";
+  const suggested = (p.default_models && p.default_models.fast) || "";
   modelLabel.textContent = "Model (optional; leave blank for " + (suggested || "the default") + ")";
   const modelField = document.createElement("input");
   modelField.type = "text";

@@ -57,8 +57,8 @@ TIER_BALANCED = "balanced"
 TIER_POWERFUL = "powerful"
 TIERS = (TIER_FAST, TIER_BALANCED, TIER_POWERFUL)
 
-DEFAULT_TRANSLATE_MODEL = TIER_BALANCED
-DEFAULT_SUMMARIZE_MODEL = TIER_BALANCED
+DEFAULT_TRANSLATE_MODEL = TIER_FAST
+DEFAULT_SUMMARIZE_MODEL = TIER_FAST
 
 #: Vendor names that people type out of habit, folded onto a tier.
 TIER_ALIASES = {
@@ -80,7 +80,7 @@ PROVIDER_TIER_MODELS = {
         TIER_POWERFUL: "opus",
     },
     config.PROVIDER_ANTHROPIC: {
-        TIER_FAST: "claude-haiku-4-5",
+        TIER_FAST: "claude-haiku-5-5",
         TIER_BALANCED: "claude-sonnet-5",
         TIER_POWERFUL: "claude-opus-5",
     },

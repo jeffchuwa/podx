@@ -160,8 +160,8 @@ onto that provider's models:
 
 | Tier | claude-cli | anthropic | gemini | openai |
 | --- | --- | --- | --- | --- |
-| `fast` | haiku | claude-haiku-4-5 | gemini-2.5-flash | gpt-5-mini |
-| `balanced` *(default)* | sonnet | claude-sonnet-5 | gemini-2.5-flash | gpt-5 |
+| `fast` *(default)* | haiku | claude-haiku-5-5 | gemini-2.5-flash | gpt-5-mini |
+| `balanced` | sonnet | claude-sonnet-5 | gemini-2.5-flash | gpt-5 |
 | `powerful` | opus | claude-opus-5 | gemini-2.5-pro | gpt-5 |
 
 Any other value is passed straight through, so you can always name a model directly:

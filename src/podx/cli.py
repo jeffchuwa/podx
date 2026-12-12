@@ -260,7 +260,7 @@ def _settings_json() -> dict:
                 "needs_key": name in config.KEYED_PROVIDERS,
                 "ready": llm.provider_ready(name),
                 "model": config.model_override(name),
-                "default_model": llm.PROVIDER_TIER_MODELS.get(name, {}).get("balanced", ""),
+                "default_model": llm.PROVIDER_TIER_MODELS.get(name, {}).get(llm.DEFAULT_SUMMARIZE_MODEL, ""),
                 "has_key": bool(config.api_key(name)) if name in config.KEYED_PROVIDERS else False,
                 "key_masked": (
                     config.mask(config.api_key(name))
